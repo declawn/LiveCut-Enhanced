@@ -1,0 +1,39 @@
+name: Build macOS VST3
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "fix/macos-black-screen-until-resize" ]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch JUCE
+        run: git clone --depth 1 --branch 8.0.10 https://github.com/juce-framework/JUCE.git vendor/JUCE
+
+      - name: Configure (universal arm64 + x86_64)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
+
+      - name: Build
+        run: cmake --build build --config Release -j$(sysctl -n hw.ncpu)
+
+      - name: Ad-hoc sign
+        run: codesign --force --deep --sign - "build/LiveCutVariant_artefacts/Release/VST3/LiveCut Enhanced.vst3"
+
+      - name: Check architectures
+        run: lipo -info "build/LiveCutVariant_artefacts/Release/VST3/LiveCut Enhanced.vst3/Contents/MacOS/LiveCut Enhanced"
+
+      - name: Zip bundle (preserves macOS bundle structure)
+        run: |
+          cd build/LiveCutVariant_artefacts/Release/VST3
+          ditto -c -k --keepParent "LiveCut Enhanced.vst3" "$GITHUB_WORKSPACE/LiveCut-Enhanced-macOS-VST3.zip"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: LiveCut-Enhanced-macOS-VST3
+          path: LiveCut-Enhanced-macOS-VST3.zip
